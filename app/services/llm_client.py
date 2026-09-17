@@ -7,7 +7,7 @@ from typing import Any, Dict
 import httpx
 
 from app.core.config import Config
-from app.services.prompts import build_prompt
+from app.services.prompts import build_object_prompt, build_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,13 @@ class LLMClient:
 
     async def generate(self, phrases: list[str], method: str) -> Dict[str, Any]:
         prompt = build_prompt(phrases, method)
+        return await self._request_json(prompt, phrases)
 
+    async def extract_objects(self, phrases: list[str]) -> Dict[str, Any]:
+        prompt = build_object_prompt(phrases)
+        return await self._request_json(prompt, phrases)
+
+    async def _request_json(self, prompt: str, phrases: list[str]) -> Dict[str, Any]:
         for attempt in range(self.config.max_retries + 1):
             try:
                 async with httpx.AsyncClient(timeout=self.config.timeout) as client:
@@ -58,6 +64,10 @@ class LLMClient:
             "prompt": prompt,
             "stream": False,
             "temperature": 0.3,
+            "format": "json",
+            "options": {
+                "temperature": 0.2,
+            },
         }
 
     def _build_headers(self) -> Dict[str, str]:

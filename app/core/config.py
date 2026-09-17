@@ -10,3 +10,4 @@ class Config:
     model: str = os.getenv("LLM_MODEL", "llama2")
     timeout: int = int(os.getenv("LLM_TIMEOUT", "180"))
     max_retries: int = int(os.getenv("LLM_MAX_RETRIES", "2"))
+    worker_count: int = int(os.getenv("JOB_WORKERS", "3"))
