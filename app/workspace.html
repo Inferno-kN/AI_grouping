@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Группировка фраз</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f4;color:#1c2621;font:15px system-ui,sans-serif}
+header{background:#172820;color:#fff;padding:18px max(20px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;gap:16px;white-space:nowrap}
+a{color:inherit}main{max-width:1160px;margin:auto;padding:42px 20px}h1{margin:0 0 28px;font-size:34px}h2{font-size:19px;margin:0 0 16px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:32px}.results{border-left:1px solid #d6ddd7;padding-left:32px;min-width:0}
+label{display:block;font-weight:600;margin-bottom:8px}textarea{width:100%;min-height:265px;resize:vertical;padding:14px;background:white;border:1px solid #bdc9c0;border-radius:6px;font:14px/1.65 ui-monospace,monospace}
+button,select,.download{font:inherit;border:1px solid #bdc9c0;border-radius:5px;background:white;color:inherit;padding:9px 12px}button,.download{cursor:pointer}button:disabled{opacity:.6;cursor:wait}.primary{background:#245c42;color:white;border-color:#245c42}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 20px}.muted{color:#52645a}.error{color:#a33425;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}.tabs button[aria-pressed=true]{border-color:#245c42;background:#dcece1}details{border-top:1px solid #d6ddd7;padding:12px 0}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{text-align:left;padding:7px 4px;overflow-wrap:anywhere}td:last-child,th:last-child{text-align:right}tr+tr{border-top:1px solid #e0e6e0}.download{text-decoration:none}
+@media(max-width:760px){main{padding-top:26px}.layout{grid-template-columns:minmax(0,1fr);gap:20px}.results{border-left:0;border-top:1px solid #d6ddd7;padding:20px 0 0}h1{font-size:28px}}
+</style>
+<header><strong>Ключевые фразы</strong><a href="/docs">API</a></header>
+<main>
+<h1>Группировка фраз</h1>
+<div class="layout">
+<form id="form">
+<label for="phrases">Ключевые фразы</label>
+<textarea id="phrases" required placeholder="купить велосипед  850&#10;ремонт велосипеда&#10;кофе в зернах  1200"></textarea>
+<div class="bar"><span class="muted" id="count">0 фраз</span><button type="button" id="sample">Пример</button></div>
+<label for="method">Метод группировки</label>
+<div class="bar"><select id="method"><option value="semantic">По смыслу</option><option value="topic">По теме</option></select>
+<button class="primary" id="submit">Сгруппировать</button></div>
+<p id="error" class="error" role="alert"></p>
+</form>
+<section class="results" aria-labelledby="results-title">
+<h2 id="results-title">Задания и результаты</h2>
+<div id="tabs" class="tabs"></div>
+<p id="status" class="muted" role="status">Пока нет заданий</p>
+<div id="output"></div>
+</section>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const phrases = byId('phrases');
+const jobs = [];
+let selected;
+const lines = () => phrases.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+const updateCount = () => { byId('count').textContent = 'Фраз: ' + lines().length; };
+phrases.addEventListener('input', updateCount);
+byId('sample').onclick = () => {
+  phrases.value = 'купить велосипед  850\nкофе в зернах купить\nремонт велосипеда\nзерновой кофе цена\t430\nзамена цепи велосипеда  120\nвелосипед с колёсами 29';
+  updateCount();
+};
+const labels = {queued:'В очереди', running:'Обрабатывается', completed:'Готово', failed:'Ошибка'};
+function append(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function render() {
+  const tabs = byId('tabs');
+  const output = byId('output');
+  tabs.replaceChildren();
+  output.replaceChildren();
+  for (const job of jobs) {
+    const button = append(tabs, 'button', '№' + job.number + ' · ' + labels[job.status]);
+    button.setAttribute('aria-pressed', String(job === selected));
+    button.onclick = () => { selected = job; render(); tabs.children[job.number - 1].focus(); };
+  }
+  if (!selected) return;
+  const {status, result, error, id} = selected;
+  const message = selected.pollError || error;
+  byId('status').textContent = message ? labels[status] + ' · ' + message : labels[status];
+  if (!result) return;
+  append(output, 'p', 'Фраз: ' + result.total + ' · ' + (result.source === 'llm' ? 'Нейросеть' : 'Запасная группировка'));
+  if (result.error) append(output, 'p', result.error).className = 'error';
+  const link = append(output, 'a', 'Скачать Excel');
+  link.className = 'download';
+  link.href = '/jobs/' + encodeURIComponent(id) + '/excel';
+  link.download = 'phrase_groups.xlsx';
+  const groups = [...result.groups];
+  if (result.ungrouped.length) groups.push({name:'Без группы', phrases:result.ungrouped});
+  const list = append(output, 'div', '');
+  list.style.marginTop = '20px';
+  for (const group of groups) {
+    const details = append(list, 'details', '');
+    details.open = true;
+    append(details, 'summary', group.name + ' · ' + group.phrases.length);
+    const table = append(details, 'table', '');
+    const heading = table.createTHead().insertRow();
+    append(heading, 'th', 'Фраза');
+    append(heading, 'th', 'Частотность');
+    const body = table.createTBody();
+    for (const phrase of group.phrases) {
+      const row = body.insertRow();
+      append(row, 'td', phrase.text);
+      append(row, 'td', phrase.frequency ?? '—');
+    }
+  }
+}
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(typeof data.detail === 'string' ? data.detail : 'Ошибка HTTP ' + response.status);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+async function poll(job) {
+  try {
+    Object.assign(job, await api('/jobs/' + encodeURIComponent(job.id)));
+    job.pollError = null;
+  } catch (error) {
+    job.pollError = error.message;
+    if (error.status === 404) job.status = 'failed';
+  }
+  render();
+  if (job.status === 'queued' || job.status === 'running') setTimeout(() => poll(job), 1500);
+}
+byId('form').onsubmit = async event => {
+  event.preventDefault();
+  const input = lines();
+  byId('error').textContent = '';
+  if (!input.length) {
+    byId('error').textContent = 'Добавь хотя бы одну фразу.';
+    return;
+  }
+  byId('submit').disabled = true;
+  try {
+    const response = await api('/jobs', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({phrases:input, method:byId('method').value})
+    });
+    const job = {...response, number:jobs.length + 1};
+    jobs.push(job);
+    selected = job;
+    render();
+    void poll(job);
+  } catch (error) {
+    byId('error').textContent = error.message;
+  } finally {
+    byId('submit').disabled = false;
+  }
+};
+</script>
+</html>

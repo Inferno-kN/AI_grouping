@@ -1,6 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from app.api.routes import router
 from app.core.config import Config
 from app.services.grouper import PhraseGrouper
@@ -42,6 +44,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.include_router(router)
+
+    @app.get("/", include_in_schema=False)
+    async def workspace():
+        return FileResponse(Path(__file__).with_name("workspace.html"))
+
     return app
 
 
