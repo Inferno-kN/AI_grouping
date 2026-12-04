@@ -1,0 +1,13 @@
+services:
+  clore-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "clore_cli", "orders"]
+    env_file:
+      - .env
+  api:
+    build: .
+    command: [ "python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000" ]
+    ports:
+      - "127.0.0.1:8000:8000"
