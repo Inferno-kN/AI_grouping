@@ -27,7 +27,7 @@ llama2
 Можно переопределить:
 
 ```powershell
-$env:LLM_API_URL = "http://localhost:11434/api/generate"
+$env:LLM_BASE_URL = "http://localhost:11434/v1"
 $env:LLM_MODEL = "qwen2.5:7b"
 $env:LLM_TIMEOUT = "180"
 ```

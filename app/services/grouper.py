@@ -3,7 +3,7 @@ import re
 import time
 from app.core.config import Config
 from app.schemas.grouping import GroupRequest, GroupResponse, PhraseGroup, PhraseItem
-from app.services.llm_client import LLMClient
+from app.integrations.llm.client import LLMClient
 
 
 logger = logging.getLogger(__name__)
